@@ -33,6 +33,7 @@ jobs:
         persist-credentials: false
 
     - name: Build and publish the snap
+      id: build-snap
       uses: canonical/actions/build-snap@0b71f29e78ec7ff93718b86f44e3529150b1a7e2 # release @ 2026.11.30
       with:
         architecture: ${{ matrix.platform }}
