@@ -13,40 +13,41 @@ jobs:
     permissions:
       contents: read
 
-    timeout-minutes: 45
-
     strategy:
       matrix:
         platform: ${{ fromJSON((github.event_name == 'merge_group' || github.repository == github.event.pull_request.head.repo.full_name) && '["amd64","arm64","ppc64el","s390x"]' || '["amd64","arm64"]') }}
       fail-fast: false
 
-    runs-on: >-
-      ${{ contains(fromJSON('["amd64","riscv64"]'), matrix.platform) && 'ubuntu-latest' ||
-          matrix.platform == 'arm64' && 'ubuntu-26.04-arm' ||
-          fromJSON(format('["self-hosted","{0}","medium"]', matrix.platform)) }}
+    uses: ./.github/workflows/reusable-snap.yml
+    with:
+      architecture: ${{ matrix.platform }}
+      timeout-minutes: 45
+      fetch-depth: 0
+      publish: ${{ github.event_name == 'pull_request' && github.repository == github.event.pull_request.head.repo.full_name }}
+      publish-channel: edge/pr${{ github.event.number }}
+    secrets:
+      snapcraft-token: ${{ secrets.SNAPCRAFT_TOKEN }}
 
+  Test:
+    if: ${{ always() && needs.Snap.result != 'cancelled' }}
+    needs: Snap
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
-    - name: Check out code
-      uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+    - name: Download the amd64 snap
+      id: download-snap
+      uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
+      continue-on-error: ${{ needs.Snap.result != 'success' }}
       with:
-        fetch-depth: 0  # needed for version determination
-        persist-credentials: false
-
-    - name: Build and publish the snap
-      id: build-snap
-      uses: canonical/actions/build-snap@0b71f29e78ec7ff93718b86f44e3529150b1a7e2 # release @ 2026.11.30
-      with:
-        architecture: ${{ matrix.platform }}
-        snapcraft-token: ${{ secrets.SNAPCRAFT_TOKEN }}
-        publish: ${{ github.event_name == 'pull_request' && github.repository == github.event.pull_request.head.repo.full_name }}
-        publish-channel: edge/pr${{ github.event.number }}
+        pattern: '*_amd64.snap'
+        path: snaps
+        merge-multiple: true
 
     - name: Test the snap
-      if: ${{ matrix.platform == 'amd64' }}
-      env:
-        SNAP_PATH: ${{ steps.build-snap.outputs.snap-path }}
+      if: ${{ steps.download-snap.outcome == 'success' }}
       run: |
-        sudo snap install --dangerous ${SNAP_PATH}
+        sudo snap install --dangerous snaps/*.snap
         sudo snap install mir-test-tools --channel 26/stable
         sudo snap connect mir-test-tools:login-session-control
         sudo snap connect mir-test-tools:gpu-2604 mesa-2604
