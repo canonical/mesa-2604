@@ -15,22 +15,56 @@ jobs:
 
     strategy:
       matrix:
-        platform: ${{ fromJSON((github.event_name == 'merge_group' || github.repository == github.event.pull_request.head.repo.full_name) && '["amd64","arm64","ppc64el","s390x"]' || '["amd64","arm64"]') }}
+        platform: [amd64, arm64]
       fail-fast: false
 
-    uses: ./.github/workflows/reusable-snap.yml
+    uses: canonical/actions/.github/workflows/reusable-snap.yml@91b6873390cf01e4f21b9bbec4bede3c56c06b38 # PR #40
     with:
       architecture: ${{ matrix.platform }}
       timeout-minutes: 45
       fetch-depth: 0
       publish: ${{ github.event_name == 'pull_request' && github.repository == github.event.pull_request.head.repo.full_name }}
       publish-channel: edge/pr${{ github.event.number }}
+      upload-artifact: 'true'
     secrets:
       snapcraft-token: ${{ secrets.SNAPCRAFT_TOKEN }}
 
+  SnapNative:
+    if: ${{ github.event_name == 'merge_group' || github.repository == github.event.pull_request.head.repo.full_name }}
+    permissions:
+      contents: read
+
+    strategy:
+      matrix:
+        platform: [ppc64el, s390x]
+      fail-fast: false
+
+    runs-on: ${{ fromJSON(format('["self-hosted","{0}","medium"]', matrix.platform)) }}
+    timeout-minutes: 45
+    steps:
+    - name: Check out code
+      uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+
+    - name: Build and publish the snap
+      uses: canonical/actions/build-snap@0b71f29e78ec7ff93718b86f44e3529150b1a7e2 # release @ 2026.11.30
+      with:
+        architecture: ${{ matrix.platform }}
+        snapcraft-token: ${{ secrets.SNAPCRAFT_TOKEN }}
+        publish: ${{ github.event_name == 'pull_request' && github.repository == github.event.pull_request.head.repo.full_name }}
+        publish-channel: edge/pr${{ github.event.number }}
+
+    - if: ${{ failure() && runner.debug }}
+      name: Set up tmate session (restart with debug logging to activate)
+      uses: canonical/action-tmate@bda82e73586a62bf621881aab872a527c8a46e2d # main @ 2026.03.02
+      with:
+        limit-access-to-actor: true
+
   Test:
-    if: ${{ always() && needs.Snap.result != 'cancelled' }}
-    needs: Snap
+    if: ${{ always() && needs.Snap.result != 'cancelled' && needs.SnapNative.result != 'cancelled' }}
+    needs: [Snap, SnapNative]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -38,7 +72,7 @@ jobs:
     - name: Download the amd64 snap
       id: download-snap
       uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
-      continue-on-error: ${{ needs.Snap.result != 'success' }}
+      continue-on-error: ${{ needs.Snap.result != 'success' || needs.SnapNative.result != 'success' }}
       with:
         pattern: '*_amd64.snap'
         path: snaps

@@ -9,7 +9,7 @@ permissions: {}
 jobs:
   close:
     permissions: {}
-    uses: ./.github/workflows/reusable-close-snap.yml
+    uses: canonical/actions/.github/workflows/reusable-close-snap.yml@91b6873390cf01e4f21b9bbec4bede3c56c06b38 # PR #40
     with:
       channel: edge/pr${{ github.event.number }}
     secrets:
