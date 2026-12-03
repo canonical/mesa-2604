@@ -8,16 +8,9 @@ permissions: {}
 
 jobs:
   close:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-
-    timeout-minutes: 5
-
-    steps:
-    - name: Close obsolete channels
-      uses: canonical/actions/close-snap@bd56f0f0934af9edbbd49378645727d7ef7a4571 # release @ 2025.03.27
-      continue-on-error: true
-      with:
-        channel: edge/pr${{ github.event.number }}
-        snapcraft-token: ${{ secrets.SNAPCRAFT_TOKEN }}
+    permissions: {}
+    uses: canonical/actions/.github/workflows/reusable-close-snap.yml@91b6873390cf01e4f21b9bbec4bede3c56c06b38 # PR #40
+    with:
+      channel: edge/pr${{ github.event.number }}
+    secrets:
+      snapcraft-token: ${{ secrets.SNAPCRAFT_TOKEN }}
