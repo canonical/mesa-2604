@@ -9,18 +9,60 @@ on:
 permissions: {}
 
 jobs:
-  Snap:
+  SnapAMD64:
     permissions:
       contents: read
 
-    strategy:
-      matrix:
-        platform: ${{ fromJSON((github.event_name == 'merge_group' || github.repository == github.event.pull_request.head.repo.full_name) && '["amd64","arm64","ppc64el","s390x"]' || '["amd64","arm64"]') }}
-      fail-fast: false
-
-    uses: canonical/actions/.github/workflows/reusable-snap.yml@eaf0274827c853078ad40166cd829a7d43183593 # native ppc64el/s390x support
+    uses: canonical/actions/.github/workflows/reusable-snap.yml@f853e0138dd598fcaa0de4f07e0f9ee93d92d1af # runner and native-build outputs
     with:
-      architecture: ${{ matrix.platform }}
+      architecture: amd64
+      timeout-minutes: 45
+      fetch-depth: 0
+      publish: ${{ github.event_name == 'pull_request' && github.repository == github.event.pull_request.head.repo.full_name }}
+      publish-channel: edge/pr${{ github.event.number }}
+      upload-artifact: 'true'
+    secrets:
+      snapcraft-token: ${{ secrets.SNAPCRAFT_TOKEN }}
+
+  SnapARM64:
+    permissions:
+      contents: read
+
+    uses: canonical/actions/.github/workflows/reusable-snap.yml@f853e0138dd598fcaa0de4f07e0f9ee93d92d1af # runner and native-build outputs
+    with:
+      architecture: arm64
+      timeout-minutes: 45
+      fetch-depth: 0
+      publish: ${{ github.event_name == 'pull_request' && github.repository == github.event.pull_request.head.repo.full_name }}
+      publish-channel: edge/pr${{ github.event.number }}
+      upload-artifact: 'true'
+    secrets:
+      snapcraft-token: ${{ secrets.SNAPCRAFT_TOKEN }}
+
+  SnapPPC64EL:
+    if: ${{ github.event_name == 'merge_group' || github.repository == github.event.pull_request.head.repo.full_name }}
+    permissions:
+      contents: read
+
+    uses: canonical/actions/.github/workflows/reusable-snap.yml@f853e0138dd598fcaa0de4f07e0f9ee93d92d1af # runner and native-build outputs
+    with:
+      architecture: ppc64el
+      timeout-minutes: 45
+      fetch-depth: 0
+      publish: ${{ github.event_name == 'pull_request' && github.repository == github.event.pull_request.head.repo.full_name }}
+      publish-channel: edge/pr${{ github.event.number }}
+      upload-artifact: 'true'
+    secrets:
+      snapcraft-token: ${{ secrets.SNAPCRAFT_TOKEN }}
+
+  SnapS390X:
+    if: ${{ github.event_name == 'merge_group' || github.repository == github.event.pull_request.head.repo.full_name }}
+    permissions:
+      contents: read
+
+    uses: canonical/actions/.github/workflows/reusable-snap.yml@f853e0138dd598fcaa0de4f07e0f9ee93d92d1af # runner and native-build outputs
+    with:
+      architecture: s390x
       timeout-minutes: 45
       fetch-depth: 0
       publish: ${{ github.event_name == 'pull_request' && github.repository == github.event.pull_request.head.repo.full_name }}
@@ -30,23 +72,34 @@ jobs:
       snapcraft-token: ${{ secrets.SNAPCRAFT_TOKEN }}
 
   Test:
-    if: ${{ always() && needs.Snap.result != 'cancelled' }}
-    needs: Snap
-    runs-on: ubuntu-latest
+    if: ${{ always() && needs.SnapAMD64.result != 'cancelled' && needs.SnapARM64.result != 'cancelled' && needs.SnapPPC64EL.result != 'cancelled' && needs.SnapS390X.result != 'cancelled' }}
+    needs: [SnapAMD64, SnapARM64, SnapPPC64EL, SnapS390X]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - architecture: amd64
+          snap_job: SnapAMD64
+        - architecture: arm64
+          snap_job: SnapARM64
+        - architecture: ppc64el
+          snap_job: SnapPPC64EL
+        - architecture: s390x
+          snap_job: SnapS390X
+    runs-on: ${{ fromJSON(needs[matrix.snap_job].outputs.runner || '"ubuntu-latest"') }}
     permissions:
       contents: read
     steps:
-    - name: Download the amd64 snap
+    - name: Download the snap
+      if: ${{ needs[matrix.snap_job].result == 'success' }}
       id: download-snap
       uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
-      continue-on-error: ${{ needs.Snap.result != 'success' }}
       with:
-        pattern: '*_amd64.snap'
+        name: ${{ needs[matrix.snap_job].outputs.artifact-name }}
         path: snaps
-        merge-multiple: true
 
     - name: Test the snap
-      if: ${{ steps.download-snap.outcome == 'success' }}
+      if: ${{ needs[matrix.snap_job].result == 'success' && steps.download-snap.outcome == 'success' }}
       run: |
         sudo snap install --dangerous snaps/*.snap
         sudo snap install mir-test-tools --channel 26/stable
