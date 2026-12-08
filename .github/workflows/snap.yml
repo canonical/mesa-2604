@@ -13,7 +13,7 @@ jobs:
     permissions:
       contents: read
 
-    uses: canonical/actions/.github/workflows/reusable-snap.yml@accf4be27a30963b32f114fbd8c35881db0e3fdb # per-architecture outputs
+    uses: canonical/actions/.github/workflows/build-snap.yml@1e9d60e4b8f579ad2af690d8c460bffb725666b0 # architecture-array outputs
     with:
       architectures: ${{ (github.event_name == 'merge_group' || github.repository == github.event.pull_request.head.repo.full_name) && '["amd64","arm64","ppc64el","s390x"]' || '["amd64","arm64"]' }}
       timeout-minutes: 45
