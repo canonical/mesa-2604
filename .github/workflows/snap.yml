@@ -31,61 +31,36 @@ jobs:
     permissions: {}
     outputs:
       matrix: ${{ steps.build-matrix.outputs.matrix }}
-      has_tests: ${{ steps.build-matrix.outputs.has_tests }}
     steps:
-    - name: Determine successful native builds
+    - name: Determine successful architectures
       id: build-matrix
       env:
-        AMD64_RESULT: ${{ needs.Snap.outputs['amd64-result'] }}
-        AMD64_RUNNER: ${{ needs.Snap.outputs['amd64-runner'] }}
-        AMD64_ARTIFACT: ${{ needs.Snap.outputs['amd64-artifact-name'] }}
-        ARM64_RESULT: ${{ needs.Snap.outputs['arm64-result'] }}
-        ARM64_RUNNER: ${{ needs.Snap.outputs['arm64-runner'] }}
-        ARM64_ARTIFACT: ${{ needs.Snap.outputs['arm64-artifact-name'] }}
-        PPC64EL_RESULT: ${{ needs.Snap.outputs['ppc64el-result'] }}
-        PPC64EL_RUNNER: ${{ needs.Snap.outputs['ppc64el-runner'] }}
-        PPC64EL_ARTIFACT: ${{ needs.Snap.outputs['ppc64el-artifact-name'] }}
-        S390X_RESULT: ${{ needs.Snap.outputs['s390x-result'] }}
-        S390X_RUNNER: ${{ needs.Snap.outputs['s390x-runner'] }}
-        S390X_ARTIFACT: ${{ needs.Snap.outputs['s390x-artifact-name'] }}
+        SNAP_OUTPUTS: ${{ toJSON(needs.Snap.outputs) }}
       run: |
-        python - <<'PY'
-        import json
-        import os
-
-        matrix = []
-        for architecture in ("amd64", "arm64", "ppc64el", "s390x"):
-            prefix = architecture.upper()
-            result = os.environ.get(f"{prefix}_RESULT", "")
-            runner = os.environ.get(f"{prefix}_RUNNER", "")
-            artifact = os.environ.get(f"{prefix}_ARTIFACT", "")
-            if result == "success" and runner and artifact:
-                matrix.append({
-                    "architecture": architecture,
-                    "runner": runner,
-                    "artifact": artifact,
-                })
-
-        with open(os.environ["GITHUB_OUTPUT"], "a") as output:
-            print(f"matrix={json.dumps({'include': matrix}, separators=(',', ':'))}", file=output)
-            print(f"has_tests={'true' if matrix else 'false'}", file=output)
-        PY
+        jq --compact-output --null-input \
+          --argjson outputs "$SNAP_OUTPUTS" \
+          '$outputs
+           | to_entries
+           | map(select(.key | endswith("-result")))
+           | map(select(.value == "success") | .key | sub("-result$"; ""))' \
+          | awk '{ print "matrix=" $0 }' >> "$GITHUB_OUTPUT"
 
   Test:
     name: Test (${{ matrix.architecture }})
-    if: needs.TestMatrix.outputs.has_tests == 'true'
-    needs: TestMatrix
+    if: ${{ always() && needs.TestMatrix.result == 'success' && needs.TestMatrix.outputs.matrix != '[]' }}
+    needs: [Snap, TestMatrix]
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.TestMatrix.outputs.matrix) }}
-    runs-on: ${{ fromJSON(matrix.runner) }}
+      matrix:
+        architecture: ${{ fromJSON(needs.TestMatrix.outputs.matrix) }}
+    runs-on: ${{ fromJSON(needs.Snap.outputs[format('{0}-runner', matrix.architecture)]) }}
     permissions:
       contents: read
     steps:
     - name: Download the snap
       uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
       with:
-        name: ${{ matrix.artifact }}
+        name: ${{ needs.Snap.outputs[format('{0}-artifact-name', matrix.architecture)] }}
         path: snaps
 
     - name: Test the snap
