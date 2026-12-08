@@ -17,9 +17,7 @@ jobs:
     with:
       architectures: ${{ (github.event_name == 'merge_group' || github.repository == github.event.pull_request.head.repo.full_name) && '["amd64","arm64","ppc64el","s390x"]' || '["amd64","arm64"]' }}
       timeout-minutes: 45
-      fetch-depth: 0
       publish: ${{ github.event_name == 'pull_request' && github.repository == github.event.pull_request.head.repo.full_name }}
-      publish-channel: edge/pr${{ github.event.number }}
       upload-artifact: 'true'
     secrets:
       snapcraft-token: ${{ secrets.SNAPCRAFT_TOKEN }}
@@ -27,7 +25,7 @@ jobs:
   TestMatrix:
     if: always()
     needs: Snap
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     permissions: {}
     outputs:
       matrix: ${{ steps.build-matrix.outputs.matrix }}
