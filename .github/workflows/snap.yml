@@ -41,8 +41,10 @@ jobs:
         path: snaps
 
     - name: Test the snap
+      env:
+        SNAP_NAME: ${{ matrix.artifact-name }}
       run: |
-        sudo snap install --dangerous snaps/*.snap
+        sudo snap install --dangerous "snaps/$SNAP_NAME"
         sudo snap install mir-test-tools --channel 26/stable
         sudo snap connect mir-test-tools:login-session-control
         sudo snap connect mir-test-tools:gpu-2604 mesa-2604
