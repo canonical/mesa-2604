@@ -13,7 +13,7 @@ jobs:
     permissions:
       contents: read
 
-    uses: canonical/actions/.github/workflows/build-snap.yml@4d7bf4fd2642ee6f07e15046834585c0b8323936 # result matrix outputs
+    uses: canonical/actions/.github/workflows/build-snap.yml@37da1ace023e9ae11c524c560c5f916d05baad2c # native result matrix
     with:
       architectures: ${{ (github.event_name == 'merge_group' || github.repository == github.event.pull_request.head.repo.full_name) && '["amd64","arm64","ppc64el","s390x"]' }}
       timeout-minutes: 45
@@ -24,25 +24,23 @@ jobs:
 
   Test:
     name: Test (${{ matrix.architecture }})
-    if: ${{ always() && needs.Snap.outputs.successful-result != '' && needs.Snap.outputs.successful-result != '[]' }}
+    if: ${{ always() && needs.Snap.outputs.native-result != '' && needs.Snap.outputs.native-result != '[]' }}
     needs: Snap
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.Snap.outputs.successful-result) }}
-    runs-on: ${{ matrix.runner || 'ubuntu-slim' }}
+        include: ${{ fromJSON(needs.Snap.outputs.native-result) }}
+    runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
     steps:
     - name: Download the snap
-      if: ${{ matrix.runner != '' }}
       uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
       with:
         name: ${{ matrix.artifact-name }}
         path: snaps
 
     - name: Test the snap
-      if: ${{ matrix.runner != '' }}
       run: |
         sudo snap install --dangerous snaps/*.snap
         sudo snap install mir-test-tools --channel 26/stable
