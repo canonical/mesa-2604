@@ -13,7 +13,7 @@ jobs:
     permissions:
       contents: read
 
-    uses: canonical/actions/.github/workflows/build-snap.yml@37da1ace023e9ae11c524c560c5f916d05baad2c # native result matrix
+    uses: canonical/actions/.github/workflows/build-snap.yml@4d99ab5ef802989f8260ee04e14dac5bd68d3905
     with:
       architectures: ${{ (github.event_name == 'merge_group' || github.repository == github.event.pull_request.head.repo.full_name) && '["amd64","arm64","ppc64el","s390x"]' }}
       timeout-minutes: 45
