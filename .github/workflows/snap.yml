@@ -13,7 +13,7 @@ jobs:
     permissions:
       contents: read
 
-    uses: canonical/actions/.github/workflows/build-snap.yml@1e9d60e4b8f579ad2af690d8c460bffb725666b0 # architecture-array outputs
+    uses: canonical/actions/.github/workflows/build-snap.yml@4d7bf4fd2642ee6f07e15046834585c0b8323936 # result matrix outputs
     with:
       architectures: ${{ (github.event_name == 'merge_group' || github.repository == github.event.pull_request.head.repo.full_name) && '["amd64","arm64","ppc64el","s390x"]' }}
       timeout-minutes: 45
@@ -22,58 +22,27 @@ jobs:
     secrets:
       snapcraft-token: ${{ secrets.SNAPCRAFT_TOKEN }}
 
-  TestMatrix:
-    if: always()
-    needs: Snap
-    runs-on: ubuntu-slim
-    permissions: {}
-    outputs:
-      matrix: ${{ steps.build-matrix.outputs.matrix }}
-    steps:
-    - name: Determine successful architectures with runners
-      id: build-matrix
-      env:
-        SNAP_OUTPUTS: ${{ toJSON(needs.Snap.outputs) }}
-      run: |
-        jq --compact-output --null-input \
-          --argjson outputs "$SNAP_OUTPUTS" \
-          '$outputs
-           | to_entries
-           | map(select(.key | endswith("-result")))
-           | map(.key | sub("-result$"; ""))
-           | map(
-               . as $architecture
-               | ($outputs[$architecture + "-runner"] // "") as $runner
-               | select($outputs[$architecture + "-result"] == "success" and $runner != "")
-               | ($runner | fromjson) as $runner
-               | select(($runner | if type == "array" then length > 0 else . != "" end))
-               | {
-                   architecture: $architecture,
-                   runner: $runner,
-                   "artifact-name": $outputs[$architecture + "-artifact-name"]
-                 }
-             )' \
-          | awk '{ print "matrix=" $0 }' >> "$GITHUB_OUTPUT"
-
   Test:
     name: Test (${{ matrix.architecture }})
-    if: ${{ always() && needs.TestMatrix.result == 'success' && needs.TestMatrix.outputs.matrix != '[]' }}
-    needs: [Snap, TestMatrix]
+    if: ${{ always() && needs.Snap.outputs.successful-result != '' && needs.Snap.outputs.successful-result != '[]' }}
+    needs: Snap
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.TestMatrix.outputs.matrix) }}
-    runs-on: ${{ matrix.runner }}
+        include: ${{ fromJSON(needs.Snap.outputs.successful-result) }}
+    runs-on: ${{ matrix.runner || 'ubuntu-slim' }}
     permissions:
       contents: read
     steps:
     - name: Download the snap
+      if: ${{ matrix.runner != '' }}
       uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
       with:
         name: ${{ matrix.artifact-name }}
         path: snaps
 
     - name: Test the snap
+      if: ${{ matrix.runner != '' }}
       run: |
         sudo snap install --dangerous snaps/*.snap
         sudo snap install mir-test-tools --channel 26/stable
