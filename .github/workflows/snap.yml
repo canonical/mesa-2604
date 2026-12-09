@@ -15,7 +15,7 @@ jobs:
 
     uses: canonical/actions/.github/workflows/build-snap.yml@1e9d60e4b8f579ad2af690d8c460bffb725666b0 # architecture-array outputs
     with:
-      architectures: ${{ (github.event_name == 'merge_group' || github.repository == github.event.pull_request.head.repo.full_name) && '["amd64","arm64","ppc64el","s390x"]' || '["amd64","arm64"]' }}
+      architectures: ${{ (github.event_name == 'merge_group' || github.repository == github.event.pull_request.head.repo.full_name) && '["amd64","arm64","ppc64el","s390x"]' }}
       timeout-minutes: 45
       publish: ${{ github.event_name == 'pull_request' && github.repository == github.event.pull_request.head.repo.full_name }}
       upload-artifact: 'true'
