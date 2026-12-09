@@ -30,7 +30,7 @@ jobs:
     outputs:
       matrix: ${{ steps.build-matrix.outputs.matrix }}
     steps:
-    - name: Determine successful architectures
+    - name: Determine successful architectures with runners
       id: build-matrix
       env:
         SNAP_OUTPUTS: ${{ toJSON(needs.Snap.outputs) }}
@@ -40,7 +40,19 @@ jobs:
           '$outputs
            | to_entries
            | map(select(.key | endswith("-result")))
-           | map(select(.value == "success") | .key | sub("-result$"; ""))' \
+           | map(.key | sub("-result$"; ""))
+           | map(
+               . as $architecture
+               | ($outputs[$architecture + "-runner"] // "") as $runner
+               | select($outputs[$architecture + "-result"] == "success" and $runner != "")
+               | ($runner | fromjson) as $runner
+               | select(($runner | if type == "array" then length > 0 else . != "" end))
+               | {
+                   architecture: $architecture,
+                   runner: $runner,
+                   "artifact-name": $outputs[$architecture + "-artifact-name"]
+                 }
+             )' \
           | awk '{ print "matrix=" $0 }' >> "$GITHUB_OUTPUT"
 
   Test:
@@ -50,15 +62,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        architecture: ${{ fromJSON(needs.TestMatrix.outputs.matrix) }}
-    runs-on: ${{ fromJSON(needs.Snap.outputs[format('{0}-runner', matrix.architecture)]) }}
+        include: ${{ fromJSON(needs.TestMatrix.outputs.matrix) }}
+    runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
     steps:
     - name: Download the snap
       uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
       with:
-        name: ${{ needs.Snap.outputs[format('{0}-artifact-name', matrix.architecture)] }}
+        name: ${{ matrix.artifact-name }}
         path: snaps
 
     - name: Test the snap
