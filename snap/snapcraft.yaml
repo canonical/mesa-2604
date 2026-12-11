@@ -339,6 +339,27 @@ parts:
     prime:
       - usr/lib
 
+  # These were at some point part of mesa-2604 and its cleanup lists,
+  # but are no longer dependencies.
+  # To avoid refreshes breaking consumer snaps, we need to hold on to them.
+  legacy:
+    plugin: nil
+    stage-packages:
+      - libllvm21
+    prime:
+      - usr/lib
+      - usr/share/doc/*/copyright
+
+  legacy-i386:
+    plugin: nil
+    stage-packages:
+      - on amd64:
+        - libllvm21:i386
+    override-prime: |
+      if [ `arch` = "x86_64" ]; then craftctl default; fi
+    prime:
+      - usr/lib
+
   # Work around https://bugs.launchpad.net/snapcraft/+bug/2076115
   cleanup:
     after:
